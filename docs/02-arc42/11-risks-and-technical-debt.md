@@ -1,0 +1,26 @@
+# 11. Risks and technical debt
+
+This section lists the real risks and shortcuts found in the code, the data files and the docs,
+highest priority first. The priority is the reviewer's call. The IDs stay fixed.
+
+| ID | Risk or debt | Evidence | Impact | Suggested mitigation |
+|----|--------------|----------|--------|----------------------|
+| R-01 | Demo login passwords are written in plain text in the README, and the demo accounts' salted hashes are committed in the data file. The test fixtures also use the demo passwords | `README.md`, "Demo accounts" table; `data/users.json`; test fixtures in `tests/test_manager.py` and `tests/test_gui.py` | Anyone who reads the repository can log in to the demo accounts | Keep the demo accounts demo-only. Remove the password table from the README, and give the demo data new random passwords. Do not reuse these passwords anywhere |
+| R-03 | Lost updates if two copies of the app write the same data folder | `manager.py` (`save_all`) writes all five files. No lock file exists; [ADR-0003](../04-adr/0003-json-and-csv-files-for-data.md) | Changes made in one copy can be overwritten by the other | Check for a running copy at start-up with a lock file, or move the records to SQLite |
+| R-05 | Changing the hash iteration count breaks every existing login | `auth.py` (`ITERATIONS` is a constant). The stored record has only the salt and the hash; [ADR-0006](../04-adr/0006-pbkdf2-password-hashing.md) | Every user is locked out after a change to the constant | Store the iteration count with each hash, and migrate it on the next login |
+| R-06 | Anyone with file access can edit `users.json` and replace a hash, which takes over an account | The data files are plain text, by design ([ADR-0003](../04-adr/0003-json-and-csv-files-for-data.md)) | An account can be taken over | Accepted for a single-computer app. Rely on the operating system's file permissions |
+| R-07 | No login attempt limit and no session timeout | `manager.py` (`login`) has no counter | Passwords can be guessed on an open computer | Accepted for a single-computer app. Add a limit if the app ever runs on a shared machine |
+| R-04 | Every change rewrites all five files, and login does too | `manager.py` (`save_all`) is called by each change and by login | Slower saves as the data grows (not measured) | Write only the changed file. Time the save with a large file before changing it |
+| R-08 | Results depend on the clock. The recent window, the weekly report and "not priced today" use `date.today()` | `analytics.py`, `manager.py` (`dashboard_summary`, `products_not_priced_today`), `reports.py` | Tests and reports can change with the day they run | Pass the date in from the caller, so that tests and reports can be repeated |
+| R-10 | The documented counts disagree | `docs/releases/v1.0/bazarwatch-bd.tdd.md` says 444 tests and 105 plan checks. `README.md` says 465 tests and 106 checks. The source has 465 test functions (`def test_`) in `tests/` | Readers see different numbers | Update the TDD report and the README from one test run |
+| R-13 | The error log has no rotation | `gui/widgets.py` (`setup_error_log`) uses a plain file handler | The log grows for as long as the app runs | Add rotation if the app runs for a long time |
+| R-17 | A local tool settings file is committed: `.puku-cli/settings.local.json`. Its content is a list of allowed commands, and no secret value was found in it | Tracked file `.puku-cli/settings.local.json`; `.gitignore` does not list it | Local settings can leak into the repository | Untrack the file and add it to `.gitignore` |
+| R-09 | The sample data goes stale. After 14 days the cheapest-market and basket results are empty | `README.md`, "Quick start" | A demo shows no results | Regenerate with `--end-date` before a demo, as the README says |
+| R-11 | Interface tests are skipped without a display | `README.md`, "Running the tests" | The window code is not checked on a headless machine | Run the suite on a desktop, or with a virtual display on a build machine |
+| R-12 | Bangla text depends on fonts and on the operating system | `plan.md`, section 4; the `show_bangla_names` setting | Names may not display on some computers | Keep the setting. Check the demo computer |
+| R-14 | `manager.py` holds many areas in one class (663 lines) | `manager.py` | Harder to change without side effects | Split by area (users, catalogue, records, baskets) when the next rule changes there |
+| R-15 | Reference prices are typed in by hand from the TCB list. No import exists | `config.py`; `plan.md`, section 19 | Prices can be mistyped, and updates are slow | Future work. An import would need a format check |
+| R-16 | Planned screenshots are missing | `plan.md`, section 14 (Day 6) lists screenshots. No image files exist in the repository | The docs have no pictures of the screens | Add them to the docs when the report is written |
+| R-02 | The repository is public while the course plan advises keeping it private until the marks are out | `plan.md`, section 15 | Other groups can copy the work | Owner decision. If it stays public, remove the demo material as in R-01 |
+
+**Evidence:** `README.md`, `plan.md`, `data/users.json`, `auth.py`, `manager.py`, `analytics.py`, `reports.py`, `gui/widgets.py`, `config.py`, `.gitignore`, `.puku-cli/settings.local.json`
